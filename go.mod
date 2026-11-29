@@ -8,7 +8,7 @@ require (
 	charm.land/huh/v2 v2.0.3
 	github.com/chromedp/cdproto v0.160.9
 	github.com/chromedp/chromedp v0.24.0
-	github.com/dbos-inc/dbos-transact-golang v1.9.0
+	github.com/dbos-inc/dbos-transact-golang v1.10.0
 	github.com/dihedron/netcheck/v2 v2.1.0
 	github.com/expr-lang/expr v1.18.1
 	github.com/go-ldap/ldap/v3 v3.4.15
