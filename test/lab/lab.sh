@@ -186,21 +186,12 @@ cmd_up() {
 	courses_state
 	section "Courses: LXD, the lab VM, PostgreSQL"
 	lab_course up.star -p scenarios="${LAB_SELECTED[*]}"
-	inner_images # the scenarios still built in shell (lb, otel, hooks)
 	pg_wait_ready
 	pg_record
 	if selected identity; then
 		identity_up
 	fi
-	if selected lb; then
-		lb_up
-	fi
-	if selected otel; then
-		otel_up
-	fi
-	if selected webhook; then
-		hooks_up
-	fi
+	scenarios_up
 	# a new snapshot when there is none, or when up added inner instances
 	if ! has_snapshot || [[ "$(env_get '.snapshot_instances // ""')" != "$(inner_names)" ]]; then
 		lab_snapshot

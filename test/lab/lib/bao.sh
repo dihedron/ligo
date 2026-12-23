@@ -52,68 +52,6 @@ bao() {
 # secrets_cli ARGS: the CLI on the selected backend's server of realm prod.
 secrets_cli() { server_cli "$(secrets_host)" "$@"; }
 
-# bao_conf REALM: OpenBao's configuration.
-bao_conf() {
-	cat <<CONF
-ui            = false
-disable_mlock = true
-api_addr      = "https://bao-$1.ligo.lab:$BAO_PORT"
-cluster_addr  = "https://bao-$1.ligo.lab:8201"
-
-storage "raft" {
-  path    = "/opt/openbao/data"
-  node_id = "bao-$1"
-}
-
-listener "tcp" {
-  address         = "0.0.0.0:$BAO_PORT"
-  tls_cert_file   = "/opt/openbao/tls/tls.crt"
-  tls_key_file    = "/opt/openbao/tls/tls.key"
-  tls_min_version = "tls12"
-}
-CONF
-}
-
-# bao_release: the cached OpenBao .deb, verified against the release's
-# checksums file.
-bao_release() {
-	local base="https://github.com/openbao/openbao/releases/download/v$LAB_OPENBAO_VERSION"
-	local file="openbao_${LAB_OPENBAO_VERSION}_linux_amd64.deb" sha
-	sha="$(curl -fsSL --proto '=https' "$base/checksums.txt" | awk -v f="$file" '$2 == f {print $1}')"
-	[[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die "no published SHA-256 for $file"
-	fetch "$base/$file" "$sha"
-}
-
-# bao_server_up REALM: the realm's OpenBao, installed, initialized, unsealed
-# and configured.
-bao_server_up() {
-	local realm="$1" name="bao-$1" tmp
-	inner_container "$name" "$LAB_BAO_MEMORY"
-	pki_issue "$name" "DNS:$name.ligo.lab,IP:$(inner_ip "$name"),IP:127.0.0.1"
-	if ! inner_exec "$name" test -x /usr/bin/bao; then
-		inner_push "$(bao_release)" "$name" /root/openbao.deb 0644
-		inner_exec "$name" sh -ec "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /root/openbao.deb >/dev/null 2>&1; rm -f /root/openbao.deb"
-		info "$name: OpenBao $LAB_OPENBAO_VERSION installed"
-	fi
-	tmp="$(mktemp -d)"
-	bao_conf "$realm" >"$tmp/openbao.hcl"
-	inner_push "$tmp/openbao.hcl" "$name" /etc/openbao/openbao.hcl 0640
-	rm -rf "${tmp:?}"
-	inner_push "$LAB_STATE_DIR/pki/$name.crt" "$name" /opt/openbao/tls/tls.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /opt/openbao/tls/tls.key 0600
-	inner_push "$LAB_STATE_DIR/pki/ca.crt" "$name" /etc/openbao/lab-ca.crt 0644
-	inner_exec "$name" sh -ec "
-		chown -R openbao:openbao /etc/openbao /opt/openbao
-		grep -q BAO_CACERT /etc/openbao/openbao.env || printf 'BAO_ADDR=https://127.0.0.1:$BAO_PORT\nBAO_CACERT=/etc/openbao/lab-ca.crt\n' >>/etc/openbao/openbao.env
-		systemctl enable openbao >/dev/null 2>&1
-		systemctl restart openbao"
-	bao_wait "$name"
-	bao_init "$name"
-	bao_unseal "$name"
-	bao_configure "$name"
-	info "$name: OpenBao of realm $realm initialized, unsealed and configured"
-}
-
 # bao_status SERVER: "status" as JSON (exit status 2 means sealed).
 bao_status() { server_cli "$1" status -format=json 2>/dev/null || true; }
 
@@ -164,42 +102,6 @@ bao_unseal() {
 	die "$server: still sealed, or without a leader"
 }
 
-# bao_configure SERVER: the engines, the JWT auth trusting the realm's SPIRE,
-# and, in prod, the role ligo-sealer (ADR-07): idempotent.
-bao_configure() {
-	local server="$1" realm="${1##*-}"
-	server_cli "$server" secrets list -format=json | jq -e '."transit/"' >/dev/null || server_cli "$server" secrets enable transit >/dev/null
-	server_cli "$server" read transit/keys/ligo-interstage >/dev/null 2>&1 || server_cli "$server" write -f transit/keys/ligo-interstage >/dev/null
-	server_cli "$server" secrets list -format=json | jq -e '."kv/"' >/dev/null || server_cli "$server" secrets enable -path=kv kv-v2 >/dev/null
-	server_cli "$server" auth list -format=json | jq -e '."jwt-spiffe/"' >/dev/null || server_cli "$server" auth enable -path=jwt-spiffe jwt >/dev/null
-	server_cli "$server" write auth/jwt-spiffe/config \
-		oidc_discovery_url="https://spire-$realm.ligo.lab:$OIDC_PORT" \
-		oidc_discovery_ca_pem="@$(server_ca "$server")" >/dev/null || die "$server: cannot configure the JWT auth"
-	[[ "$realm" == prod ]] || return 0
-	# the ed25519 key that signs audit checkpoints (§4.3)
-	server_cli "$server" read transit/keys/ligo-audit >/dev/null 2>&1 || server_cli "$server" write transit/keys/ligo-audit type=ed25519 >/dev/null
-	inner_exec "$server" sh -c 'cat >/root/ligo-sealer.hcl' <<'HCL'
-# ligo's sealer (ADR-07): wrap and unwrap data keys, sign audit checkpoints
-# and read their public keys, nothing else
-path "transit/encrypt/ligo-interstage" {
-  capabilities = ["update"]
-}
-path "transit/decrypt/ligo-interstage" {
-  capabilities = ["update"]
-}
-path "transit/sign/ligo-audit" {
-  capabilities = ["update"]
-}
-path "transit/keys/ligo-audit" {
-  capabilities = ["read"]
-}
-HCL
-	server_cli "$server" policy write ligo-sealer /root/ligo-sealer.hcl >/dev/null
-	server_cli "$server" write auth/jwt-spiffe/role/ligo-sealer role_type=jwt user_claim=sub \
-		bound_subject="spiffe://prod.lab/ns/sys/sa/ligo" bound_audiences="https://$server.ligo.lab" \
-		token_policies=ligo-sealer token_ttl=15m token_max_ttl=1h >/dev/null || die "$server: cannot write the role ligo-sealer"
-}
-
 # bao_check: as the user ligo on each ligo host, logs in to the selected
 # backend's server of realm prod with a JWT-SVID and wraps a key with Transit
 # (step 3's done criterion).
@@ -226,95 +128,6 @@ bao_check() {
 		' || die "$host: the JWT-SVID login to $server, or Transit, does not work"
 		info "$host, user ligo: logged in to $server with its JWT-SVID, encrypted with transit/ligo-interstage, signed with transit/ligo-audit, denied elsewhere"
 	done
-}
-
-# vault_conf: HashiCorp Vault's configuration.
-vault_conf() {
-	cat <<CONF
-ui            = false
-disable_mlock = true
-api_addr      = "https://vault-prod.ligo.lab:$BAO_PORT"
-cluster_addr  = "https://vault-prod.ligo.lab:8201"
-
-storage "raft" {
-  path    = "/opt/vault/data"
-  node_id = "vault-prod"
-}
-
-listener "tcp" {
-  address         = "0.0.0.0:$BAO_PORT"
-  tls_cert_file   = "/opt/vault/tls/tls.crt"
-  tls_key_file    = "/opt/vault/tls/tls.key"
-  tls_min_version = "tls12"
-}
-CONF
-}
-
-# vault_unit: Vault's systemd unit, as an unprivileged user.
-vault_unit() {
-	cat <<'UNIT'
-[Unit]
-Description=HashiCorp Vault (lab)
-After=network-online.target
-
-[Service]
-User=vault
-ExecStart=/usr/local/bin/vault server -config=/etc/vault/vault.hcl
-Restart=on-failure
-RestartSec=2
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-}
-
-# vault_release: the cached Vault zip, verified against the release's checksums
-# file.
-vault_release() {
-	local base="https://releases.hashicorp.com/vault/$LAB_VAULT_VERSION"
-	local file="vault_${LAB_VAULT_VERSION}_linux_amd64.zip" sha
-	sha="$(curl -fsSL --proto '=https' "$base/vault_${LAB_VAULT_VERSION}_SHA256SUMS" | awk -v f="$file" '$2 == f {print $1}')"
-	[[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die "no published SHA-256 for $file"
-	fetch "$base/$file" "$sha"
-}
-
-# vault_up: the container vault-prod with Vault, installed, initialized,
-# unsealed and configured as OpenBao is. Realm prod only: nothing uses another.
-vault_up() {
-	section "HashiCorp Vault (prod)"
-	local name=vault-prod tmp
-	inner_container "$name" "$LAB_BAO_MEMORY"
-	pki_issue "$name" "DNS:$name.ligo.lab,IP:$(inner_ip "$name"),IP:127.0.0.1"
-	tmp="$(mktemp -d)"
-	if ! inner_exec "$name" test -x /usr/local/bin/vault; then
-		unzip -p "$(vault_release)" vault >"$tmp/vault"
-		inner_push "$tmp/vault" "$name" /usr/local/bin/vault 0755
-		info "$name: Vault $LAB_VAULT_VERSION installed"
-	fi
-	inner_exec "$name" sh -ec '
-		id vault >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin vault
-		install -d -m 0755 /etc/vault /opt/vault
-		install -d -m 0700 /opt/vault/data /opt/vault/tls
-		chown vault:vault /opt/vault/data /opt/vault/tls'
-	vault_conf >"$tmp/vault.hcl"
-	vault_unit >"$tmp/vault.service"
-	inner_push "$tmp/vault.hcl" "$name" /etc/vault/vault.hcl 0644
-	inner_push "$tmp/vault.service" "$name" /etc/systemd/system/vault.service 0644
-	rm -rf "${tmp:?}"
-	inner_push "$LAB_STATE_DIR/pki/$name.crt" "$name" /opt/vault/tls/tls.crt 0644
-	inner_push "$LAB_STATE_DIR/pki/$name.key" "$name" /opt/vault/tls/tls.key 0600
-	inner_push "$LAB_STATE_DIR/pki/ca.crt" "$name" /etc/vault/lab-ca.crt 0644
-	inner_exec "$name" sh -ec '
-		chown vault:vault /opt/vault/tls/tls.crt /opt/vault/tls/tls.key
-		systemctl daemon-reload
-		systemctl enable vault >/dev/null 2>&1
-		systemctl restart vault'
-	bao_wait "$name"
-	bao_init "$name"
-	bao_unseal "$name"
-	bao_configure "$name"
-	env_set .vault "$(jq -n --arg v "$LAB_VAULT_VERSION" '{version: $v}')"
-	info "$name: Vault of realm prod initialized, unsealed and configured"
 }
 
 # secrets_apply: only the selected backend's servers run, unsealed.
@@ -350,20 +163,4 @@ cmd_secrets() {
 	secrets_apply
 	bao_check
 	info "the backend is $1: run lab.sh serve install"
-}
-
-# identity_bao_up: both realms' OpenBao, Vault with its scenario, then the
-# check on the selected backend.
-identity_bao_up() {
-	section "OpenBao (prod, test)"
-	local realm
-	for realm in "${REALMS[@]}"; do
-		bao_server_up "$realm"
-	done
-	env_set .openbao "$(jq -n --arg v "$LAB_OPENBAO_VERSION" '{version: $v}')"
-	if selected vault || inner_exists vault-prod; then
-		vault_up
-	fi
-	secrets_apply
-	bao_check
 }

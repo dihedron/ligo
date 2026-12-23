@@ -18,7 +18,7 @@ load("@op//service", "service")
 load("@op//user", "user")
 load("@op//pkg", "pkg")
 load("//courses/settings.star", "CA", "LDAP_BASE", "cloud_init_done", "container", "ct_host", "inner", "inner_gateway",
-     "inner_ip", "lab_params", "outer", "user_data", "vm_host")
+     "inner_ip", "lab_params", "outer", "pw", "render", "unit", "user_data", "vm_host")
 
 PARAMS = lab_params(
     part = param.string(default = "install"),
@@ -68,9 +68,6 @@ def main(ctx):
             spire_agent(p, lh, sh, r)
             cmd.ensure(sh, src = "templates/spire-entries.sh", args = [r, h, uuid, uid], _become = True)
 
-def pw(name):
-    return secret("file:.state/passwords/" + name)
-
 def published_sha(url, file):
     """The SHA-256 of file in a release's checksums file at url."""
     for line in http.get(url = url).out.body.split("\n"):
@@ -78,13 +75,6 @@ def published_sha(url, file):
         if len(f) == 2 and f[1].lstrip("*") == file:
             return f[0]
     fail("%s: no SHA-256 for %s" % (url, file))
-
-def render(src, **data):
-    return template.render(local.read(src = src).out.content, **data)
-
-def unit(h, name, **data):
-    return file.content(h, path = "/etc/systemd/system/%s.service" % name, mode = "0644", _become = True,
-                        data = render("templates/unit.service", **data))
 
 def spire_unpack(p, h, name, creates):
     """A SPIRE release tarball (spire or spire-extras), checked against its
@@ -207,6 +197,7 @@ def secrets_server(p, il, vm, name):
         file.download(h, url = base + "/" + zipped, sha256 = sha, dest = "/var/cache/ligo-lab/" + zipped, mode = "0644", _become = True)
         bin = "/opt/vault-" + p.vault_version
         file.directory(h, path = bin, mode = "0755", _become = True)
+        pkg.package(h, name = "unzip", _become = True)  # file.unpack takes a zip with it
         file.unpack(h, host_src = "/var/cache/ligo-lab/" + zipped, dest = bin, creates = bin + "/vault", _become = True)
         file.link(h, path = "/usr/local/bin/vault", target = bin + "/vault", _become = True)
         user.user(h, name = "vault", system = True, create_home = False, shell = "/usr/sbin/nologin", _become = True)

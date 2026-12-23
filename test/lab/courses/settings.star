@@ -2,6 +2,7 @@
 as parameters), and what the courses share: the addresses, the endpoints and
 the hosts (.specs/ligo-lab-courses.md)."""
 
+load("@op//file", "file")
 load("@op//local", "local")
 load("@op//lxd", "lxd")
 
@@ -58,6 +59,21 @@ def inner(p):
                        client_cert = secret("file:.state/inner-client.crt"),
                        client_key = secret("file:.state/inner-client.key"),
                        server_cert = secret("file:.state/inner-server.crt"))
+
+def pw(name):
+    """A password lab.sh made."""
+    return secret("file:.state/passwords/" + name)
+
+def render(src, **data):
+    return template.render(local.read(src = src).out.content, **data)
+
+def unit(h, name, **data):
+    """A systemd unit from templates/unit.service; state and envfile are
+    optional."""
+    d = {"state": "", "envfile": "", "runtime": "", "after": ""}
+    d.update(data)
+    return file.content(h, path = "/etc/systemd/system/%s.service" % name, mode = "0644", _become = True,
+                        data = render("templates/unit.service", **d))
 
 def user_data(p):
     key = local.read(src = ".state/id_ed25519.pub").out.content.strip()

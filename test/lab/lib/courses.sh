@@ -103,3 +103,38 @@ identity_up() {
 	ldap_check
 	env_set .ldap "$(jq -n --arg url "$LDAP_URL" --arg base "$LDAP_BASE" '{url: $url, base: $base}')"
 }
+
+# scenarios_up: the scenarios lb, otel and webhook (courses/scenarios.star):
+# their certificates, the webhook secrets and receiver made here first, the
+# course, then their addresses recorded.
+scenarios_up() {
+	local chosen=() name
+	selected lb && chosen+=(lb)
+	selected otel && chosen+=(otel)
+	selected webhook && chosen+=(webhook)
+	((${#chosen[@]})) || return 0
+	section "Scenarios: ${chosen[*]}"
+	if selected otel; then
+		pki_issue otel "DNS:otel.ligo.lab,IP:$(inner_ip otel)"
+	fi
+	if selected webhook; then
+		pki_issue hooks "DNS:hooks.ligo.lab,IP:$(inner_ip hooks)"
+		for name in "${HOOKS_NAMES[@]}"; do hooks_secret "$name" >/dev/null; done
+		(cd "$REPO_DIR" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$LAB_STATE_DIR/webhook-receiver" ./test/lab/webhook-receiver) ||
+			die "cannot build the webhook receiver"
+	fi
+	lab_course scenarios.star -p scenarios="${chosen[*]}" -p lb_memory="$LAB_LB_MEMORY" -p otel_memory="$LAB_OTEL_MEMORY" \
+		-p otel_version="$LAB_OTEL_VERSION" -p otel_sha256="$LAB_OTEL_SHA256" -p hooks_memory="$LAB_HOOKS_MEMORY"
+	if selected lb; then
+		env_set .lb "$(jq -n --arg ip "$(inner_ip lb)" --arg published "$(lxd_ip):$LB_PORT" '{address: $ip, published: $published}')"
+		info "lb balances :8443 and :9443 over ligo1 and ligo2; the web UI through it is at https://$(lxd_ip):$LB_PORT/ui/login"
+	fi
+	if selected otel; then
+		env_set .otel "$(jq -n --arg ip "$(inner_ip otel)" --arg version "$LAB_OTEL_VERSION" '{address: $ip, version: $version}')"
+		info "otel: collector $LAB_OTEL_VERSION takes OTLP/gRPC with TLS on otel.ligo.lab:$OTEL_PORT"
+	fi
+	if selected webhook; then
+		env_set .hooks "$(jq -n --arg ip "$(inner_ip hooks)" '{address: $ip}')"
+		info "hooks: the receiver takes webhooks with TLS on hooks.ligo.lab:$HOOKS_PORT"
+	fi
+}

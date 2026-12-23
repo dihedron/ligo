@@ -96,3 +96,5 @@ Gaps found in the stages, with their PRs:
 | A course that builds one runtime host twice holds two connections, both with the run's lease; the second release failed with "mv: cannot stat '/tmp/.sidereal-lease'" | `lease_release` takes a lease already gone as released (sidereal PR #44, 0.3.1) |
 
 Not gaps: `lxd.instance` refuses an instance of another type than the one given, so the lifecycle courses pass each inner instance's type, read from LXD; the lxd-spiffe plugin refuses a SPIRE key readable by its group (SEC-08), so the keys are `0400`; no operation answers debconf, so `slapd.sh` preseeds it.
+
+Known: a second `up` with the vault scenario starts `vault-prod` again (one change), because `secrets_apply` stops the backend not in use; the course starts it so that lab.sh can unseal and configure it. `file.unpack` of a zip needs `unzip` on the target, by design (spec §10 of sidereal: anything beyond the required tools is feature-tested), so the course installs it on `vault-prod`.

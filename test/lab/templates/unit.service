@@ -10,6 +10,12 @@ ExecStart={{.exec}}
 RuntimeDirectory={{.runtime}}
 RuntimeDirectoryPreserve=yes
 {{- end}}
+{{- if .state}}
+StateDirectory={{.state}}
+{{- end}}
+{{- if .envfile}}
+EnvironmentFile={{.envfile}}
+{{- end}}
 Restart=on-failure
 RestartSec=3
 

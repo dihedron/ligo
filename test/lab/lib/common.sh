@@ -113,12 +113,8 @@ selected() { [[ " ${LAB_SELECTED[*]} " == *" $1 "* ]]; }
 
 # prefix24 CIDR: the first three octets of a /24.
 prefix24() { printf '%s' "${1%.*}"; }
-# lab_gateway: the outer bridge's address on the lab subnet.
-lab_gateway() { printf '%s.1' "$(prefix24 "$LAB_SUBNET")"; }
 # lxd_ip: the lab VM's address on the lab subnet.
 lxd_ip() { printf '%s.%s' "$(prefix24 "$LAB_SUBNET")" "$LAB_LXD_HOST"; }
-# inner_gateway: the inner bridge's address.
-inner_gateway() { printf '%s.1' "$(prefix24 "$LAB_INNER_SUBNET")"; }
 # pg_ip: the PostgreSQL container's inner address.
 pg_ip() { printf '%s.%s' "$(prefix24 "$LAB_INNER_SUBNET")" "$LAB_PG_HOST"; }
 # inner_ip NAME: an inner instance's address.
@@ -146,19 +142,6 @@ inner_ip() {
 
 # lxd: lxc in the lab's project.
 lxd() { lxc --project "$LAB_PROJECT" "$@"; }
-
-# lxd_once SECONDS ARGS: lxc in the lab's project, with an empty stdin (some
-# lxc commands read YAML from stdin when it is not a terminal, and wait on a
-# pipe that never closes), retried once after a timeout.
-lxd_once() {
-	local seconds="$1"
-	shift
-	timeout "$seconds" lxc --project "$LAB_PROJECT" "$@" </dev/null && return 0
-	local status=$?
-	((status == 124)) || return "$status"
-	warn "lxc $* timed out after ${seconds}s: retrying once"
-	timeout "$seconds" lxc --project "$LAB_PROJECT" "$@" </dev/null
-}
 
 # lxd_reachable: true when this session can talk to the LXD daemon.
 lxd_reachable() { lxc query /1.0 >/dev/null 2>&1; }
