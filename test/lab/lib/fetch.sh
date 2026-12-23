@@ -23,16 +23,6 @@ fetch() {
 	echo "$path"
 }
 
-# spire_release NAME: the cached, verified tarball NAME (spire or
-# spire-extras) of LAB_SPIRE_VERSION.
-spire_release() {
-	local base="https://github.com/spiffe/spire/releases/download/v$LAB_SPIRE_VERSION"
-	local file="$1-$LAB_SPIRE_VERSION-linux-amd64-musl.tar.gz" sha
-	sha="$(curl -fsSL --proto '=https' "$base/$1-$LAB_SPIRE_VERSION-linux-amd64-musl_sha256sum.txt" | awk -v f="$file" '$2 == f {print $1}')"
-	[[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die "no published SHA-256 for $file"
-	fetch "$base/$file" "$sha"
-}
-
 # lxd_spiffe_package NAME: the cached .deb of an lxd-spiffe plugin, verified
 # against the release's checksums file, itself verified against its
 # signature with the pinned packaging key.

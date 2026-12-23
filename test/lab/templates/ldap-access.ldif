@@ -1,0 +1,7 @@
+dn: olcDatabase={1}mdb,cn=config
+changetype: modify
+replace: olcAccess
+olcAccess: {0}to * by dn.exact="gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth" manage by * break
+olcAccess: {1}to attrs=userPassword by dn.exact="cn=ligo-idp,ou=services,@BASE@" write by self write by anonymous auth by * none
+olcAccess: {2}to dn.subtree="ou=ligo-accounts,@BASE@" by dn.exact="cn=ligo-idp,ou=services,@BASE@" write by users read by * none
+olcAccess: {3}to * by users read by * none

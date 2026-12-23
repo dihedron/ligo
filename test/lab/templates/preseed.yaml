@@ -1,0 +1,21 @@
+# The inner LXD's bootstrap (.specs/ligo-lab-courses.md §2): a btrfs pool in
+# a loop file (instant snapshots of the nested VMs) and the bridge inner;
+# templates/inner.sh sets the HTTPS listener, and the courses make the rest.
+storage_pools:
+  - name: default
+    driver: btrfs
+    config:
+      size: {{.pool_size}}
+networks:
+  - name: inner
+    type: bridge
+    config:
+      ipv4.address: {{.gateway}}/24
+      ipv4.nat: "true"
+      ipv6.address: none
+      dns.domain: ligo.lab
+profiles:
+  - name: default
+    devices:
+      root: {type: disk, path: /, pool: default}
+      eth0: {type: nic, network: inner, name: eth0}

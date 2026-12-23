@@ -14,6 +14,8 @@ source "$LAB_DIR/lib/preflight.sh"
 source "$LAB_DIR/lib/lxd.sh"
 # shellcheck source=lib/pki.sh
 source "$LAB_DIR/lib/pki.sh"
+# shellcheck source=lib/courses.sh
+source "$LAB_DIR/lib/courses.sh"
 # shellcheck source=lib/inner.sh
 source "$LAB_DIR/lib/inner.sh"
 # shellcheck source=lib/fetch.sh
@@ -181,24 +183,15 @@ cmd_up() {
 	select_scenarios "$scenario"
 	preflight
 	pki_up
-	lxd_up
-	lxd_vm_up
-	pg_up
+	courses_state
+	section "Courses: LXD, the lab VM, PostgreSQL"
+	lab_course up.star -p scenarios="${LAB_SELECTED[*]}"
+	pg_wait_ready
 	pg_record
 	if selected identity; then
-		identity_spire_up
-		identity_bao_up
-		ldap_up
+		identity_up
 	fi
-	if selected lb; then
-		lb_up
-	fi
-	if selected otel; then
-		otel_up
-	fi
-	if selected webhook; then
-		hooks_up
-	fi
+	scenarios_up
 	# a new snapshot when there is none, or when up added inner instances
 	if ! has_snapshot || [[ "$(env_get '.snapshot_instances // ""')" != "$(inner_names)" ]]; then
 		lab_snapshot
@@ -209,13 +202,7 @@ cmd_up() {
 
 cmd_down() {
 	confirm "Destroy the ligo lab (VMs, snapshots, network, project, pool, state)?" || die "cancelled"
-	local vm
-	for vm in lxd pg; do # pg: the VM of the lab's first layout
-		if vm_exists "$vm"; then
-			lxd delete "$vm" --force && info "VM $vm deleted"
-		fi
-	done
-	lxd_down
+	lab_course down.star -p destroy="$LAB_PROJECT"
 	rm -rf "$LAB_STATE_DIR"
 	info "state directory removed"
 }

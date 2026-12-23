@@ -1,0 +1,23 @@
+[Unit]
+Description={{.description}} (ligo lab)
+After=network-online.target {{.after}}
+Wants=network-online.target
+
+[Service]
+User={{.user}}
+ExecStart={{.exec}}
+{{- if .runtime}}
+RuntimeDirectory={{.runtime}}
+RuntimeDirectoryPreserve=yes
+{{- end}}
+{{- if .state}}
+StateDirectory={{.state}}
+{{- end}}
+{{- if .envfile}}
+EnvironmentFile={{.envfile}}
+{{- end}}
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

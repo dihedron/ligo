@@ -1,0 +1,16 @@
+#cloud-config
+# The lab VM (.specs/ligo-lab-courses.md): the inner LXD, with refreshes held
+# so that its version cannot change during a session; the user deploy, whom
+# the courses log in as.
+package_update: true
+packages: [jq]
+users:
+  - name: deploy
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys: ["{{.key}}"]
+snap:
+  commands:
+    - snap install lxd --channel={{.channel}}
+    - snap refresh --hold lxd
+    - snap refresh --hold
