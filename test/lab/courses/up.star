@@ -25,7 +25,7 @@ def host_lxd(p):
     pool = {"name": p.pool, "driver": p.pool_driver}
     if p.storage:
         pool["source"] = p.storage
-    if p.pool_driver != "dir":
+    if p.pool_driver != "dir" and not p.storage:  # a loop file; a source has its own size
         pool["config"] = {"size": p.pool_size}
     lxd.storage_pool(lx, **pool)
     # IPv6 too: the snap store can be reachable only over IPv6 (2026-11-11)

@@ -104,11 +104,17 @@ preflight_resources() {
 		fail "memory: ${need_mib} MiB needed, ${mem_avail_mib} MiB available"
 	fi
 	# where the pool goes: LAB_STORAGE_SOURCE's directory, or LXD's own
+	# (a zfs pool on a dataset of the host's ZFS pool: that pool's free space)
 	local where=/var/snap/lxd/common/lxd
-	[[ -z "$LAB_STORAGE_SOURCE" ]] || where="$(dirname "$LAB_STORAGE_SOURCE")"
-	disk_mib=$(($(df -Pk "$where" 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
-	if [[ "$LAB_STORAGE_DRIVER" == dir ]]; then
-		# the VM's disk once: the baseline is in the inner pool (.specs/ligo-lab-courses.md §2)
+	if [[ "$LAB_STORAGE_DRIVER" == zfs && -n "$LAB_STORAGE_SOURCE" && "$LAB_STORAGE_SOURCE" != /* ]]; then
+		where="ZFS pool ${LAB_STORAGE_SOURCE%%/*}"
+		disk_mib=$(($(zfs list -Hpo avail "${LAB_STORAGE_SOURCE%%/*}" 2>/dev/null || echo 0) / 1048576))
+	else
+		[[ -z "$LAB_STORAGE_SOURCE" ]] || where="$(dirname "$LAB_STORAGE_SOURCE")"
+		disk_mib=$(($(df -Pk "$where" 2>/dev/null | awk 'NR==2 {print $4}') / 1024))
+	fi
+	if [[ "$LAB_STORAGE_DRIVER" == dir || -n "$LAB_STORAGE_SOURCE" ]]; then
+		# the VM's disk once: the baseline is in the inner pool (.specs/ligo-lab-courses.md §2); a pool on a source has no size of its own
 		need_disk_mib=$(size_mib "$LAB_LXD_DISK")
 	else
 		need_disk_mib=$(size_mib "$LAB_STORAGE_SIZE")

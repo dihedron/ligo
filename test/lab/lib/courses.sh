@@ -10,7 +10,7 @@ courses_state() {
 	local dir="$LAB_STATE_DIR"
 	mkdir -p "$dir/passwords" && chmod 0700 "$dir"
 	# LXD makes a pool in a directory that exists and is empty
-	[[ -z "$LAB_STORAGE_SOURCE" ]] || lxc storage show "$LAB_STORAGE_POOL" >/dev/null 2>&1 || mkdir -p "$LAB_STORAGE_SOURCE"
+	[[ -z "$LAB_STORAGE_SOURCE" || "$LAB_STORAGE_DRIVER" != dir ]] || lxc storage show "$LAB_STORAGE_POOL" >/dev/null 2>&1 || mkdir -p "$LAB_STORAGE_SOURCE"
 	[[ -f "$dir/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -C ligo-lab -f "$dir/id_ed25519"
 	: >"$dir/known_hosts"
 	if [[ ! -f "$dir/inner-client.crt" ]]; then
