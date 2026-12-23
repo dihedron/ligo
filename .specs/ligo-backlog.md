@@ -36,6 +36,7 @@ Until 1.0.0, a release does not wait for open items: each one that affects users
 | 28 | An Ansible collection: install and set up ligo, manage the server, manage sources, targets and bindings | 2026-11-20 | Not started; needs item 27; see §28 |
 | 29 | Flow-check semantics in netcheck, with pure-Python and pure-Java ports sharing conformance vectors | 2026-11-20 | Not started; see §29 |
 | 30 | `annotations` on sources and targets (the rename of `labels`), v0.12.0, then the Terraform provider's three resources | 2026-11-20 | Done in v0.12.0 (migration 003, PR #71; `.specs/ligo-resource-annotations.md`); the provider follows in v0.2.0 |
+| 31 | DBOS to v1.10.0 (from v1.9.0): v1.10.0 retries a system-database call that fails with `unexpected EOF`, which on v1.9.0 ends a workflow in `ERROR` when the PostgreSQL leader dies in the middle of a reply (found by veho's soak of 2026-12-02, fixed in veho 0.6.1); recheck ligo's DBOS assumptions on the new version | 2026-12-02 | Not started |
 
 ## 1. Audit pruning
 
