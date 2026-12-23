@@ -1,33 +1,33 @@
-# ligo: the lab built by sidereal courses
+# ligo: the lab built by sidera courses
 
-**Status:** proposed 2026-12-23, for review. Requirements: `ligo-test-environment.md` (the lab, its scenarios and `lab.sh`), AGENTS.md rules 10, 14 and 15. References: veho's lab, which made the same move first (veho `.specs/veho-lab-courses.md`, `test/lab/courses/`); the LXD plugin (sidereal `.specs/sidereal-lxd-plugin.md`); the sidereal engine (sidereal `.specs/sidereal-core-engine.md`).
+**Status:** proposed 2026-12-23, for review. Requirements: `ligo-test-environment.md` (the lab, its scenarios and `lab.sh`), AGENTS.md rules 10, 14 and 15. References: veho's lab, which made the same move first (veho `.specs/veho-lab-courses.md`, `test/lab/courses/`); the LXD plugin (sidera `.specs/sidera-lxd-plugin.md`); the sidera engine (sidera `.specs/sidera-core-engine.md`).
 
 ## 1. Purpose and scope
 
-Today `lab.sh` builds the lab with `lxc` commands, and with shell that runs in the instances through `lxc exec`. This spec moves the build into sidereal courses. A course says what the lab is, applies only the differences and shows them as diffs. A second `up` changes nothing.
+Today `lab.sh` builds the lab with `lxc` commands, and with shell that runs in the instances through `lxc exec`. This spec moves the build into sidera courses. A course says what the lab is, applies only the differences and shows them as diffs. A second `up` changes nothing.
 
 The lab has three layers, and the courses cover all three:
 
 1. **The host's LXD:** the storage pool, the network, the project and the VM `lxd`. Courses use the LXD plugin on the local socket.
 2. **The inner LXD, in the VM:** the bridge `inner`, the containers, the nested VMs `ligo1` and `ligo2`, their proxy devices, and the inner LXD's identities for the SPIRE servers. Courses use the LXD plugin over HTTPS, with a client certificate the VM's LXD trusts and its pinned server certificate.
-3. **The servers, in the instances:** PostgreSQL, the SPIRE servers and agents, OpenBao and Vault, OpenLDAP, HAProxy, the OTLP collector and the webhook receiver. Courses log in over SSH as `deploy`, through the VM as a jump host, and use sidereal's operations.
+3. **The servers, in the instances:** PostgreSQL, the SPIRE servers and agents, OpenBao and Vault, OpenLDAP, HAProxy, the OTLP collector and the webhook receiver. Courses log in over SSH as `deploy`, through the VM as a jump host, and use sidera's operations.
 
-The lab is also a test of sidereal. Where a step needs something sidereal or the plugin lacks, sidereal or the plugin gets it, rather than a workaround in the course.
+The lab is also a test of sidera. Where a step needs something sidera or the plugin lacks, sidera or the plugin gets it, rather than a workaround in the course.
 
 **Stays in shell, unchanged:** `lab.sh` as the interface (the same commands with the same results), and every action on a lab that exists: `serve` and its suites, `deploy`, `test`, `echo`, `iac`, `campaign`, `soak`, the instances and accounts suites, `env`, `status`, `logs`, `secrets` (the choice of the backend). They drive ligo, often to break it on purpose; a course would add nothing to them.
 
 **Stays in shell, for a reason:**
 
-- Courses see no randomness (sidereal spec §3): the PKI, the passwords, the SSH key and the client certificates of the inner LXD (the courses' and the SPIRE servers') are made by `lab.sh` into `.state`, as today. Courses read them as `secret("file:...")`.
-- sidereal writes no secret to the controller's disk (sidereal spec §6, `local.write`). OpenBao's and Vault's initialization prints the unseal key and the root token, so `bao operator init` stays in `lab.sh`, which keeps them in `.state/<server>.json` as today. The courses read the unseal key and the root token from files `lab.sh` derives from it (`.state/passwords/<server>-unseal`, `-root`), as secrets.
+- Courses see no randomness (sidera spec §3): the PKI, the passwords, the SSH key and the client certificates of the inner LXD (the courses' and the SPIRE servers') are made by `lab.sh` into `.state`, as today. Courses read them as `secret("file:...")`.
+- sidera writes no secret to the controller's disk (sidera spec §6, `local.write`). OpenBao's and Vault's initialization prints the unseal key and the root token, so `bao operator init` stays in `lab.sh`, which keeps them in `.state/<server>.json` as today. The courses read the unseal key and the root token from files `lab.sh` derives from it (`.state/passwords/<server>-unseal`, `-root`), as secrets.
 - Downloads checked against a signature (lxd-spiffe's checksums, signed with a pinned key) stay in `fetch.sh`: the course copies the verified file with `file.copy`.
 
 ## 2. Decisions
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Tool | sidereal 0.3.0 or later and its LXD plugin 0.1.4 or later, pinned by hash in `test/lab/sidereal.lock` | The versions veho's rebuild brought: a jump through a runtime host, secret templates, `cmd.ensure` environments, `http` with a private CA; 0.1.3 and 0.1.4 keep the inner LXD's TLS identities and auth groups (§7) |
-| Where the courses live | `test/lab/` is the project (`sidereal.yaml`, `sidereal.lock`); courses in `test/lab/courses/`, the static text they render in `test/lab/templates/` | As veho's; `.state` is a project directory |
+| Tool | sidera 0.3.0 or later and its LXD plugin 0.1.4 or later, pinned by hash in `test/lab/sidera.lock` | The versions veho's rebuild brought: a jump through a runtime host, secret templates, `cmd.ensure` environments, `http` with a private CA; 0.1.3 and 0.1.4 keep the inner LXD's TLS identities and auth groups (§7) |
+| Where the courses live | `test/lab/` is the project (`sidera.yaml`, `sidera.lock`); courses in `test/lab/courses/`, the static text they render in `test/lab/templates/` | As veho's; `.state` is a project directory |
 | Settings | `lab.sh` passes those of `lab.env` as parameters; `courses/settings.star` declares them with the same defaults | `lab.env` and `lab.local.env` stay the only place to change the lab |
 | Tag of the outer layer | `owner = "user.ligo-lab"` on the local endpoint | The same key as today |
 | Tag of the inner layer | None | The inner LXD belongs to the lab VM |
@@ -61,7 +61,7 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 - **R2.** A second `lab.sh up` reports no change in the courses.
 - **R3.** An object of the host's LXD with the same name and without `user.ligo-lab=yes` stops `up` with the plugin's refusal, and is not changed.
 - **R4.** `down` without `-p destroy=` the project's name removes nothing; with it, only tagged objects of the host's LXD.
-- **R5.** The preflight fails with a clear message when `sidereal` is missing or older than 0.3.0, or when the plugin does not answer.
+- **R5.** The preflight fails with a clear message when `sidera` is missing or older than 0.3.0, or when the plugin does not answer.
 - **R6.** No password, key, unseal key or token appears in a course's output, its events or the logbook.
 - **R7.** `snapshot`, `reset`, `start` and `stop` keep their checks and their waits; a reset returns the inner instances, not the lab VM's disk.
 - **R8.** The lab moves off the root file system: its pool is in `LAB_STORAGE_SOURCE`.
@@ -85,7 +85,7 @@ The lab is also a test of sidereal. Where a step needs something sidereal or the
 4. Stage 3: `scenarios.star`; the suites of `ha`, `lb`, `otel` and `webhook` pass.
 5. The shell the courses replaced is removed; `ligo-test-environment.md` points to this spec.
 
-## 7. What the rebuild changed in sidereal
+## 7. What the rebuild changed in sidera
 
 Gaps found in the stages, with their PRs:
 
@@ -93,8 +93,8 @@ Gaps found in the stages, with their PRs:
 |---|---|
 | An identity of the inner LXD takes its certificate as `certificate` on creation and gives it back as `tls_certificate`, so `lxd.object` saw a change on every run | `create_body` on `lxd.object`: fields sent only at creation, never compared (plugin PR #17, 0.1.3) |
 | LXD's PATCH of an auth group adds permissions instead of setting them, and 5.21 drops those the group has: the second run left SPIRE's group with none, and attestation failed with `instance_not_found` | `lxd.object` changes with PUT, the object read with the fields of `body` put in; lists compared in any order, since LXD sorts a group's permissions (plugin PR #19, 0.1.4) |
-| A course that builds one runtime host twice holds two connections, both with the run's lease; the second release failed with "mv: cannot stat '/tmp/.sidereal-lease'" | `lease_release` takes a lease already gone as released (sidereal PR #44, 0.3.1) |
+| A course that builds one runtime host twice holds two connections, both with the run's lease; the second release failed with "mv: cannot stat '/tmp/.sidera-lease'" | `lease_release` takes a lease already gone as released (sidera PR #44, 0.3.1) |
 
 Not gaps: `lxd.instance` refuses an instance of another type than the one given, so the lifecycle courses pass each inner instance's type, read from LXD; the lxd-spiffe plugin refuses a SPIRE key readable by its group (SEC-08), so the keys are `0400`; no operation answers debconf, so `slapd.sh` preseeds it.
 
-Known: a second `up` with the vault scenario starts `vault-prod` again (one change), because `secrets_apply` stops the backend not in use; the course starts it so that lab.sh can unseal and configure it. `file.unpack` of a zip needs `unzip` on the target, by design (spec §10 of sidereal: anything beyond the required tools is feature-tested), so the course installs it on `vault-prod`.
+Known: a second `up` with the vault scenario starts `vault-prod` again (one change), because `secrets_apply` stops the backend not in use; the course starts it so that lab.sh can unseal and configure it. `file.unpack` of a zip needs `unzip` on the target, by design (spec §10 of sidera: anything beyond the required tools is feature-tested), so the course installs it on `vault-prod`.

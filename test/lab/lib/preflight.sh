@@ -141,7 +141,7 @@ preflight_software() {
 			fail "$tool not found: install it"
 		fi
 	done
-	preflight_sidereal
+	preflight_sidera
 	command -v go >/dev/null || return
 	local want have
 	want="$(awk '/^go / {print $2}' "$REPO_DIR/go.mod")"
@@ -177,26 +177,26 @@ preflight_network() {
 	fi
 }
 
-# preflight_sidereal: the courses need sidereal 0.3.0 or later and its LXD
+# preflight_sidera: the courses need sidera 0.3.0 or later and its LXD
 # plugin (.specs/ligo-lab-courses.md R5); a development build (0.0.0) passes
 # with a warning.
-preflight_sidereal() {
+preflight_sidera() {
 	local have
-	if ! have="$("$LAB_SIDEREAL" version 2>/dev/null | awk 'NF {print $2; exit}')"; then
-		fail "sidereal not found ($LAB_SIDEREAL): install it, https://github.com/dihedron/sidereal"
+	if ! have="$("$LAB_SIDERA" version 2>/dev/null | awk 'NF {print $2; exit}')"; then
+		fail "sidera not found ($LAB_SIDERA): install it, https://github.com/dihedron/sidera"
 		return
 	fi
 	have="${have#v}"
 	if [[ "$have" == 0.0.0 ]]; then
-		warn "sidereal: a development build"
+		warn "sidera: a development build"
 	elif [[ "$(printf '%s\n0.3.0\n' "$have" | sort -V | head -1)" == 0.3.0 ]]; then
-		ok "sidereal $have"
+		ok "sidera $have"
 	else
-		fail "sidereal $have: the lab needs 0.3.0 or later"
+		fail "sidera $have: the lab needs 0.3.0 or later"
 	fi
-	if (cd "$LAB_DIR" && "$LAB_SIDEREAL" plugin list 2>/dev/null | grep -q '^lxd'); then
-		ok "sidereal's LXD plugin"
+	if (cd "$LAB_DIR" && "$LAB_SIDERA" plugin list 2>/dev/null | grep -q '^lxd'); then
+		ok "sidera's LXD plugin"
 	else
-		fail "sidereal's LXD plugin does not answer: (cd test/lab && sidereal plugin install)"
+		fail "sidera's LXD plugin does not answer: (cd test/lab && sidera plugin install)"
 	fi
 }

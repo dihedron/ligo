@@ -43,7 +43,7 @@ go.work.sum
 test/lab/.state/
 test/lab/.evidence/
 test/lab/lab.local.env
-test/lab/.sidereal/
+test/lab/.sidera/
 
 # Python SDK (sdk/python)
 __pycache__/
