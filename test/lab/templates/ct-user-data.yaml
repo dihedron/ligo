@@ -1,0 +1,12 @@
+#cloud-config
+# An inner instance (.specs/ligo-lab-courses.md): the user deploy, whom the
+# courses log in as.
+users:
+  - name: deploy
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys: ["{{.key}}"]
+# unattended-upgrades takes about 140 MiB: in a container of 256 MiB it
+# starves the service under test (slapd stalled, haproxy reset connections)
+runcmd:
+  - [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, apt-daily.service, apt-daily-upgrade.service]
